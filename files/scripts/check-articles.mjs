@@ -30,9 +30,25 @@ const RULES = {
   ctaLabelMax: 10,
   bodyMin: 2500,
   bodyMax: 4000,
+  takeawaysMin: 3,
+  takeawaysMax: 4,
+  pointsMin: 1,
+  pointsMax: 3,
+  markerPerSection: 1,
+  cautionPerSection: 1,
+  cautionTotal: 3,
+  termPerSection: 3,
 };
 
-const BLOCK_TYPES = ["p", "ul", "ol", "table"];
+const BLOCK_TYPES = ["p", "ul", "ol", "table", "point"];
+/** 強調の印（docs/article-rules.md 4章） */
+const MARKER_RE = /==[^=\n]+?==/g;
+const CAUTION_RE = /__[^_\n]+?__/g;
+const TERM_RE = /\*\*[^*\n]+?\*\*/g;
+const countOf = (s, re) => (String(s ?? "").match(re) ?? []).length;
+/** 正しく閉じた強調を外したあとに残る印（閉じ忘れ） */
+const strayMarks = (s) => /==|__|\*\*/.test(String(s ?? "").replace(MARKER_RE, "").replace(CAUTION_RE, "").replace(TERM_RE, ""));
+const stripMarks = (s) => String(s ?? "").replace(/==|__|\*\*/g, "");
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const IMAGE_RE = /<img|!\[|\.(?:png|jpe?g|gif|webp|svg|avif)\b/i;
@@ -71,6 +87,7 @@ function blockText(b) {
   if (b.type === "p") return b.text ?? "";
   if (b.type === "ul" || b.type === "ol") return (b.items ?? []).join("\n");
   if (b.type === "table") return [b.caption ?? "", ...(b.head ?? []), ...(b.rows ?? []).flat()].join("\n");
+  if (b.type === "point") return [b.title ?? "", b.text ?? ""].join("\n");
   return JSON.stringify(b);
 }
 
@@ -165,8 +182,67 @@ function checkArticle(a, slugs) {
     badTypes.length ? `使えない型: ${badTypes.join("・")}（p・ul・ol・table だけ）` : IMAGE_RE.test(all) ? "画像らしきものがある" : "文字と表だけ",
   );
 
-  // 本文の字数
-  const bodyLen = countNoSpace(bodyText(a));
+  // この記事でわかること
+  const takeaways = a.takeaways ?? [];
+  add(
+    takeaways.length >= RULES.takeawaysMin && takeaways.length <= RULES.takeawaysMax,
+    "わかることの数",
+    `${takeaways.length}個（${RULES.takeawaysMin}〜${RULES.takeawaysMax}個）`,
+  );
+
+  // ポイントの囲み
+  const points = blocks.filter((b) => b.type === "point");
+  add(
+    points.length >= RULES.pointsMin && points.length <= RULES.pointsMax,
+    "ポイントの囲み",
+    `${points.length}個（${RULES.pointsMin}〜${RULES.pointsMax}個）`,
+  );
+
+  // 強調：見出しごとに 蛍光ペン1つ・下線1つまで・太字3つまで。記事全体で下線3つまで
+  const sectionMarks = sections.map((s, i) => {
+    const t = (s.blocks ?? []).filter((b) => b.type !== "table").map(blockText).join("\n");
+    return { no: i + 1, marker: countOf(t, MARKER_RE), caution: countOf(t, CAUTION_RE), term: countOf(t, TERM_RE) };
+  });
+  const badMarker = sectionMarks.filter((m) => m.marker !== RULES.markerPerSection);
+  add(
+    badMarker.length === 0,
+    "蛍光ペン",
+    badMarker.length
+      ? badMarker.map((m) => `${m.no}番目の見出しに${m.marker}個`).join("・") + `（見出しごとに${RULES.markerPerSection}つ）`
+      : `どの見出しにも${RULES.markerPerSection}つ`,
+  );
+  const cautionTotal = sectionMarks.reduce((n, m) => n + m.caution, 0) + countOf(a.conclusion, CAUTION_RE);
+  const badCaution = sectionMarks.filter((m) => m.caution > RULES.cautionPerSection);
+  add(
+    badCaution.length === 0 && cautionTotal <= RULES.cautionTotal,
+    "下線",
+    `全体で${cautionTotal}個（見出しごとに${RULES.cautionPerSection}つまで・全体で${RULES.cautionTotal}つまで）` +
+      (badCaution.length ? `。多い見出し: ${badCaution.map((m) => `${m.no}番目に${m.caution}個`).join("・")}` : ""),
+  );
+  const badTerm = sectionMarks.filter((m) => m.term > RULES.termPerSection);
+  add(
+    badTerm.length === 0,
+    "太字",
+    badTerm.length
+      ? badTerm.map((m) => `${m.no}番目の見出しに${m.term}個`).join("・") + `（見出しごとに${RULES.termPerSection}つまで）`
+      : `見出しごとに${RULES.termPerSection}つまで`,
+  );
+  // 強調を使ってはいけない所・閉じ忘れ
+  const noMarkFields = [
+    ["題", a.title],
+    ["説明文", a.description],
+    ["ボタン", [cta.lead, cta.label].join("\n")],
+    ["根拠", a.basis],
+    ...sections.map((s, i) => [`${i + 1}番目の見出し`, s.heading]),
+    ...tables.map((t, i) => [`${i + 1}つ目の表`, blockText(t)]),
+  ];
+  const marked = noMarkFields.filter(([, v]) => /==|__|\*\*/.test(String(v ?? ""))).map(([k]) => k);
+  add(marked.length === 0, "強調を使わない所", marked.length ? `${marked.join("・")}に強調の印がある` : "題・説明文・見出し・表・ボタン・根拠に印が無い");
+  const strayIn = [a.conclusion, ...takeaways, bodyText(a)].some(strayMarks);
+  add(!strayIn, "強調の閉じ忘れ", strayIn ? "==・__・** のどれかが閉じていない" : "全部閉じている");
+
+  // 本文の字数（強調の印は数えない）
+  const bodyLen = countNoSpace(stripMarks(bodyText(a)));
   add(
     bodyLen >= RULES.bodyMin && bodyLen <= RULES.bodyMax,
     "本文の字数",
