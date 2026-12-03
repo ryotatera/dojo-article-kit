@@ -5,6 +5,7 @@ SAA DOJO「バイブコーディング講座」第3回（ワーク4）で使い�
 
 - 記事の決まり（`files/docs/article-rules.md`）
 - 決まりを数える検査（`files/scripts/check-articles.mjs`）
+- 記事のページの型（`files/app/articles/`・`files/app/sitemap.ts`）：結論の囲み・この記事でわかること・番号つきの目次と見出し・蛍光ペンと下線の強調・ポイントの囲み・表・よくある質問・ボタン。色はサイトの `app/globals.css` から取る
 - 次の1本を同じ手順で書く `/article`（`files/.claude/commands/article.md`）
 
 ## 使い方
