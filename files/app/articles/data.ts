@@ -2,7 +2,7 @@
 // 記事の決まりは docs/article-rules.md。形は scripts/check-articles.mjs で検査している。
 import articlesJson from "@/data/articles.json";
 
-/** 公開しているアドレス（入れるときに埋める：https:// から。最後の / は付けない） */
+/** 公開しているアドレス（https:// から。最後の / は付けない）。入れるときに __SITE_URL__ を書き換える */
 export const SITE_URL = "__SITE_URL__";
 
 export type Block =

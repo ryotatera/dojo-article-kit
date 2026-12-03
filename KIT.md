@@ -80,7 +80,7 @@ curl -fsSL "$BASE/app/sitemap.ts"                      -o app/sitemap.ts
 | # | 確かめること | 結果 |
 |---|---|---|
 | 1 | `docs/article-rules.md` がある | OK / NG |
-| 2 | `docs/article-rules.md` と `app/articles/data.ts` に「（入れるときに埋める）」と `__SITE_URL__` が残っていない | OK / NG |
+| 2 | `docs/article-rules.md` に「（入れるときに埋める）」が、`app/articles/data.ts` に `"__SITE_URL__"` が残っていない | OK / NG |
 | 3 | `scripts/check-articles.mjs` が動く | OK / NG |
 | 4 | `.claude/commands/article.md` がある | OK / NG |
 | 5 | `app/articles/` に5つ（`data.ts` `rich-text.tsx` `articles.css` `page.tsx` `[slug]/page.tsx`）と `app/sitemap.ts` がある | OK / NG |
